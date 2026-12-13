@@ -1,0 +1,241 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>360° Property Viewer</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #808080;
+    color: white;
+    font-family: Arial, sans-serif;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+header {
+    padding: 18px;
+    text-align: center;
+    background: #1b1b1b;
+}
+
+header h2 {
+    margin: 0 0 8px;
+}
+
+header p {
+    color: #aaa;
+    margin: 0;
+    font-size: 14px;
+}
+
+.controls {
+    padding: 15px;
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+}
+
+button {
+    background: #d4a96a;
+    border: none;
+    padding: 12px 22px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+#viewer {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+    cursor: grab;
+    user-select: none;
+    touch-action: pan-y;
+}
+
+#viewer:active {
+    cursor: grabbing;
+}
+
+#render {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+    -webkit-user-drag: none;
+}
+
+#status {
+    text-align: center;
+    padding: 12px;
+    color: #aaa;
+    font-size: 13px;
+}
+
+input {
+    display: none;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h2>360° Property Viewer</h2>
+    <p>Drag left or right to rotate the property</p>
+</header>
+
+<div class="controls">
+    <button onclick="document.getElementById('zipInput').click()">
+        Upload ZIP Images
+    </button>
+
+    <input type="file" id="zipInput" accept=".zip">
+</div>
+
+<div id="viewer">
+    <div id="placeholder">Upload your ZIP file to start</div>
+    <img id="render" style="display:none">
+</div>
+
+<div id="status">Waiting for images...</div>
+
+<script>
+const zipInput = document.getElementById("zipInput");
+const viewer = document.getElementById("viewer");
+const render = document.getElementById("render");
+const statusText = document.getElementById("status");
+const placeholder = document.getElementById("placeholder");
+
+let frames = [];
+let currentFrame = 0;
+let isDragging = false;
+let lastX = 0;
+let accumulated = 0;
+
+// Change this value to control rotation speed
+const sensitivity = 5;
+
+// Upload ZIP
+zipInput.addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+
+    if (!file) return;
+
+    statusText.textContent = "Extracting images...";
+    frames = [];
+
+    try {
+        const zip = await JSZip.loadAsync(file);
+
+        const imageFiles = Object.values(zip.files)
+            .filter(f =>
+                !f.dir &&
+                /\.(jpg|jpeg|png|webp)$/i.test(f.name)
+            )
+            .sort((a, b) =>
+                a.name.localeCompare(
+                    b.name,
+                    undefined,
+                    { numeric: true, sensitivity: "base" }
+                )
+            );
+
+        if (imageFiles.length === 0) {
+            throw new Error("No images found in ZIP");
+        }
+
+        for (let i = 0; i < imageFiles.length; i++) {
+            const blob = await imageFiles[i].async("blob");
+            const url = URL.createObjectURL(blob);
+            frames.push(url);
+
+            statusText.textContent =
+                `Loading images: ${i + 1}/${imageFiles.length}`;
+        }
+
+        currentFrame = 0;
+        accumulated = 0;
+
+        render.src = frames[0];
+        render.style.display = "block";
+        placeholder.style.display = "none";
+
+        statusText.textContent =
+            `${frames.length} images loaded | Drag to rotate`;
+
+    } catch (error) {
+        statusText.textContent = "Error: " + error.message;
+    }
+});
+
+// Display frame
+function showFrame(index) {
+    currentFrame = (index + frames.length) % frames.length;
+    render.src = frames[currentFrame];
+}
+
+// Mouse and touch interaction
+viewer.addEventListener("pointerdown", (e) => {
+    if (!frames.length) return;
+
+    isDragging = true;
+    lastX = e.clientX;
+    accumulated = 0;
+
+    viewer.setPointerCapture(e.pointerId);
+});
+
+viewer.addEventListener("pointermove", (e) => {
+    if (!isDragging) return;
+
+    const delta = e.clientX - lastX;
+    lastX = e.clientX;
+
+    accumulated += delta;
+
+    const steps = Math.trunc(accumulated / sensitivity);
+
+    if (steps !== 0) {
+        showFrame(currentFrame - steps);
+        accumulated -= steps * sensitivity;
+    }
+});
+
+function stopDragging() {
+    isDragging = false;
+}
+
+viewer.addEventListener("pointerup", stopDragging);
+viewer.addEventListener("pointercancel", stopDragging);
+viewer.addEventListener("lostpointercapture", stopDragging);
+
+// Keyboard support
+document.addEventListener("keydown", (e) => {
+    if (!frames.length) return;
+
+    if (e.key === "ArrowRight") {
+        showFrame(currentFrame + 1);
+    }
+
+    if (e.key === "ArrowLeft") {
+        showFrame(currentFrame - 1);
+    }
+});
+</script>
+
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+ "unit_type": "single_classic",
+ "frames": 72,
+ "pattern": "{:03d}.webp",
+ "size": [
+  1920,
+  1080
+ ],
+ "degrees_per_frame": 5.0,
+ "drag_right": "forward",
+ "mirrored_units": "flip each frame horizontally and play the frames backwards",
+ "background": "transparent (draw the grey gradient behind it)"
+}
